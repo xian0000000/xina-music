@@ -1086,10 +1086,19 @@ html.is-hidden *, html.is-hidden *::before, html.is-hidden *::after { animation-
 }
 /* kapal = SATU gambar (WebP, tanpa ratusan elemen SVG): versi terang dan gelap, dipilih sesuai tema (sama seperti variabel warna di atas) */
 .ship { object-fit: fill; user-select: none; -webkit-user-drag: none; }
-.ship-dk { display: none; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ship-lt { display: none; } :root:not([data-theme="light"]) .ship-dk { display: block; } }
-:root[data-theme="dark"] .ship-lt { display: none; }
-:root[data-theme="dark"] .ship-dk { display: block; }
+.ship-dk, .dock-dk { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .ship-lt, :root:not([data-theme="light"]) .dock-lt { display: none; } :root:not([data-theme="light"]) .ship-dk, :root:not([data-theme="light"]) .dock-dk { display: block; } }
+:root[data-theme="dark"] .ship-lt, :root[data-theme="dark"] .dock-lt { display: none; }
+:root[data-theme="dark"] .ship-dk, :root[data-theme="dark"] .dock-dk { display: block; }
+
+/* ---------- dermaga ---------- */
+/* ukuran = gambar 2104 x 3052 px; 1 px peta asli = 0,5 satuan dunia (diperbesar 4x dengan Real-ESRGAN). Posisinya ditulis app.js lewat transform. */
+.dock {
+  position: absolute; left: 50%; top: 50%; translate: -50% -50%;
+  width: 263cqmin; height: 381.5cqmin; max-width: none; pointer-events: none;
+  user-select: none; -webkit-user-drag: none; visibility: hidden;      /* disembunyikan sampai app.js menaruhnya (dan saat jauh di luar layar) */
+}
+.dock.on { visibility: visible; }
 .sh-lamp { transform-box: fill-box; transform-origin: center; }   /* animasi kedip dimatikan (hemat GPU) */
 @keyframes lamp { from { opacity: .55; transform: scale(.9); } to { opacity: 1; transform: scale(1.1); } }
 .ship-sails .sh-sail { transform-box: view-box; transform-origin: 310px 405px; }
@@ -1193,3 +1202,4 @@ body:not(.ship-locked):not(.ship-opening) .bg { visibility: hidden; animation-pl
 
 /* panggung di luar layar: hentikan semua animasi CSS di dalamnya (tidak ada yang melihat) */
 body.stage-off .stage, body.stage-off .stage *, body.stage-off .stage *::before, body.stage-off .stage *::after { animation-play-state: paused !important; }
+

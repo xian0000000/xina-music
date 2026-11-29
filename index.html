@@ -18,7 +18,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Xina Music">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="style.css?v=84">
+  <link rel="stylesheet" href="style.css?v=95">
 </head>
 <body class="empty ship-locked">
 
@@ -30,6 +30,11 @@
   <div class="shipclip" id="shipclip"><div class="shipin" id="shipin">
   <div class="sea" id="sea"></div>
   <div class="world" id="world">
+    <!-- dermaga (dipotong dari peta pelabuhan, air sudah dibuang: laut yang tembus adalah laut WebGL). A = tempat kapal berangkat, B = tempat kapal berhenti di akhir lagu. Posisinya diatur app.js (sailApply). -->
+    <img class="dock dock-a dock-lt" src="dock.webp" width="2104" height="3052" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <img class="dock dock-a dock-dk" src="dock-dark.webp" width="2104" height="3052" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <img class="dock dock-b dock-lt" src="dock.webp" width="2104" height="3052" alt="" aria-hidden="true" decoding="async" draggable="false">
+    <img class="dock dock-b dock-dk" src="dock-dark.webp" width="2104" height="3052" alt="" aria-hidden="true" decoding="async" draggable="false">
     <img class="ship ship-lt" src="ship-light.webp" width="620" height="1600" alt="" aria-hidden="true" decoding="async" draggable="false">
     <img class="ship ship-dk" src="ship-dark.webp" width="620" height="1600" alt="" aria-hidden="true" decoding="async" draggable="false">
     <div class="sky" id="sky"></div>
@@ -271,7 +276,7 @@
 </div>
 
 <script src="config.js"></script>
-<script src="app.js?v=84"></script>
+<script src="app.js?v=92"></script>
 
 </body>
 </html>

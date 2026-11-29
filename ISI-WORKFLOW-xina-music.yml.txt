@@ -37,7 +37,7 @@ jobs:
       - name: Siapkan folder publik
         run: |
           mkdir _site
-          cp index.html app.js style.css lame.min.js config.js manifest.webmanifest sw.js ship-light.webp ship-dark.webp _site/
+          cp index.html app.js style.css lame.min.js config.js manifest.webmanifest sw.js ship-light.webp ship-dark.webp dock.webp dock-dark.webp _site/
           cp -r icons _site/icons
           cp tick.wav _site/ 2>/dev/null || true
 

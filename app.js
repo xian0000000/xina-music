@@ -767,7 +767,7 @@
 
   // riak melebar dari balik alat setiap ketukan bass
   function spawnRipple(str) {
-    if (fxRip >= 10) return;
+    if (fxRip >= 3) return;
     fxRip++;
     const r = document.createElement('i');
     r.className = 'ripple';
@@ -778,7 +778,7 @@
   }
   // not / titik kecil melayang keluar dari balik alat ke arah kursi
   function spawnNote() {
-    if (fxNote >= 30) return;
+    if (fxNote >= 8) return;
     fxNote++;
     const p = document.createElement('span');
     p.className = 'note';
@@ -877,7 +877,7 @@
     kick = Math.max(kick * Math.exp(-dt * 9), Math.min(1, Math.max(0, bassN - prevBass) * 5));   // lonjakan bass = ketukan
     prevBass = bassN;
     lv += (Math.min(1, bassN * 1.1 + kick * 0.35) - lv) * Math.min(1, dt * 30);
-    const lvQ = Math.round(lv * 40) / 40;                    // 40 langkah sudah mulus; mengurangi invalidasi style
+    const lvQ = Math.round(lv * 16) / 16;                    // 40 langkah sudah mulus; mengurangi invalidasi style
     if (lvQ !== lastLv) {
       el.stage.style.setProperty('--level', lvQ.toFixed(3));
       lastLv = lvQ;
@@ -890,10 +890,10 @@
     enS += (Math.min(1, (tot / BANDS) * 2.4) - enS) * Math.min(1, dt * 5);
     hiS += (Math.min(1, (tre / (BANDS - 28)) * 3) - hiS) * Math.min(1, dt * 8);
     reactInstruments(dt, playing && !calm);
-    if (!calm) {
+    if (!calm && !ship.clip) {
       if (playing) {
-        if (kick > 0.5 && now - lastRipple > 320) { lastRipple = now; spawnRipple(kick); }
-        noteAcc += enS * dt * 7;
+        if (kick > 0.5 && now - lastRipple > 700) { lastRipple = now; spawnRipple(kick); }
+        noteAcc += enS * dt * 2.5;
         while (noteAcc >= 1) { noteAcc -= 1; spawnNote(); }
       } else noteAcc = 0;
     }
@@ -904,7 +904,7 @@
     const clkBusy = playing || CLK.extra !== 0 || CLK.vel !== 0 || CLK.fin || CLK.resetting || CLK.tick !== 0
       || Math.abs(SEC.count * 6 - SEC.x) > 0.02 || Math.abs(SEC.v) > 0.05
       || new Date().getSeconds() !== SEC.last || realMin() !== CLK.last;
-    const clkGap = clkBusy ? 0 : 1 / 10;
+    const clkGap = (ship.clip || clkBusy) ? 0 : 1 / 10;   // saat lingkaran kapal membuka / menutup jam digambar tiap frame (jam kelihatan mengecil, jadi tidak boleh dibatasi fps)
     if (clockOff) { clkAcc = 0; SEC.last = -1; CLK.last = -1; }   // jam tersembunyi: lewati semua hitungan (jarum detik dan menit disinkronkan lagi saat jam muncul)
     else if (clkAcc >= clkGap - 0.002) { stepClock(Math.min(0.1, clkAcc), playing && !calm); clkAcc = 0; }
 
@@ -2807,7 +2807,7 @@
   const SHIP_UNLOCK_S = 60;      // detik ke-berapa kapal terbuka (tiap lagu)
   const SHIP_CLOSE_LEAD = 6;     // kapal menutup lagi saat sisa lagu tinggal sekian detik
   const DECK_R = 0.235;          // jari-jari lobby di atas dek, dalam sisi terpendek layar (dek kosong muat sampai ±0,259)
-  const ship = { open: false, vis: false, mix: 0, clip: null };   // open = terbuka penuh (kamera aktif); vis = ada bagian dunia kapal yang terlihat; mix 0..1 = seberapa kecil lobby di dek
+  const ship = { open: false, vis: false, mix: 0, clip: null, plan: null, s: 0, spd: 0, camPhase: 0 };   // open = terbuka penuh (kamera aktif); vis = ada bagian dunia kapal yang terlihat; mix 0..1 = seberapa kecil lobby di dek
   /* kamera: `cam` = posisi yang sedang digambar (dibaca laut WebGL, camar, dan dunia kapal), `tgt` = tujuan. cam.x / cam.y = posisi pusat dek relatif ke pusat layar.
      Posisi diam (zoom 1, tanpa geseran) = `off`: pusat panggung (tengah jam) yang sedikit di bawah header. Satu loop (camTick) menyusulkan `cam` ke `tgt` dengan peredaman
      yang tidak bergantung frame rate; seret dan cubit mengikuti jari 1:1. Dunia kapal dan lobby ditulis SEKALI per frame, jadi tidak pernah selisih. */
@@ -2819,7 +2819,7 @@
   const off = { x: 0, y: 0 };
   let fit = 1;                                                       // skala lobby supaya muat di dek (<= 1)
   const camPtr = new Map();
-  let camAnim = null, camPan = false, camPinch = null, camBusy = false, camDirty = true, camLast = performance.now();
+  let camAnim = null, camPan = false, camPinch = null, camBusy = false, camDirty = true, camLast = performance.now(), sailDirty = true;
   let camT = .14;                                                    // waktu peredam pegas (detik): makin kecil makin gesit
   let camAnchor = null;                                              // titik dunia yang dijaga tetap di bawah kursor / jari saat zoom: { sx, sy, wx, wy }
   let camFling = null;                                               // luncuran setelah jari dilepas: { vx, vy } (px / detik)
@@ -2832,7 +2832,7 @@
   const camU = () => camRect;
   function camMeasure() {
     const bw = bdrop.clientWidth || window.innerWidth, bh = bdrop.clientHeight || window.innerHeight;
-    camRect = { w: bw, h: bh, u: Math.min(bw, bh) / 100 };
+    camRect = { w: bw, h: bh, u: Math.min(bw, bh) / 100 }; sailDirty = true;
     const b = bdrop.getBoundingClientRect(), st = el.stage, ap = st.offsetParent || document.body, ar = ap.getBoundingClientRect();
     const cx = ar.left + st.offsetLeft + st.offsetWidth / 2, cy = ar.top + st.offsetTop + st.offsetHeight / 2;   // offset* tidak terpengaruh transform: pusat panggung "diam"
     const nx = cx - (b.left + b.width / 2), ny = cy - (b.top + b.height / 2);
@@ -2872,6 +2872,83 @@
     return target + (ch + tmp) * e;
   }
   const qEase = (u) => u * u * u * (u * (u * 6 - 15) + 10);
+
+  /* ---------- pelabuhan: kapal mulai bersandar di dermaga A, berangkat, berlayar, lalu merapat lagi di dermaga B tepat di akhir lagu ----------
+     Kamera terkunci di dek, jadi yang bergerak adalah dunia: ship.s = jarak yang sudah ditempuh kapal ke utara (satuan dunia). Laut WebGL membaca ship.s
+     (pola air bergeser), dermaga digeser DOM di sampingnya. ship.s murni fungsi dari waktu lagu (audio.currentTime), jadi geser / seek / jeda
+     selalu konsisten: sebelum berangkat kapal ada di dermaga A, sesudah merapat kapal ada di dermaga B.
+     Dermaga A (tempat berangkat) dan B (tempat berhenti) memakai gambar dermaga kanan yang sama; kapal hanya bersandar sejajar di sebelah kirinya (di tepi barat dermaga). */
+  const SAIL_V = 9;               // laju jelajah (satuan dunia / dtk) = laju aliran laut sebelum ada dermaga
+  const SAIL_TA = 3.5, SAIL_TD = 12;   // detik percepatan (lepas dari dermaga) dan perlambatan (merapat); V*TD/2 = 54 satuan: mulai mengerem saat haluan masih ~10 satuan di dalam celah
+  const SAIL_LEAD = 3.2;          // detik dari dunia mulai membuka sampai kapal mulai bergerak (lingkaran 2,2 dtk + zoom kamera 1,5 dtk + jeda)
+  const SAIL_DOCKED = 2.2;        // kapal sudah diam sekian detik sebelum dunia menutup
+  const SAIL_VMAX = 15;           // laju maksimum untuk lagu pendek
+  const SAIL_MIN_D = 400;         // pelayaran terlalu pendek (dermaga A dan B bertumpuk): kapal tidak dibuka
+  // Dermaga = gambar peta pelabuhan (laut di kiri, dermaga menjorok ke kiri). Kapal berada di KIRI dermaga dan hanya bersandar sejajar di tepi barat dermaga (ujung dua dermaga
+  // yang menjorok), tidak masuk ke celah / teluk. A dan B memakai gambar yang sama; A di tempat berangkat, B di tempat berhenti.
+  // k = satuan dunia per px peta asli; (cx, cy) = pusat gambar dan (shipX, shipY) = pusat kapal saat bersandar, keduanya dalam px peta (sudah dipotong dan termasuk PAD).
+  const DK = { k: .5, cx: 263, cy: 381.5, shipX: -33.5, shipY: 190, pier: 34 };
+  DK.ox = (DK.cx - DK.shipX) * DK.k; DK.oy = (DK.cy - DK.shipY) * DK.k;      // pusat gambar terhadap kapal saat bersandar
+  const HULL_T = [0, 5.41, 10.19, 14.04, 17.21, 19.85, 22.04, 23.91, 25.43, 26.68, 27.65, 28.48, 28.94, 29.18, 29.24, 29.10, 28.83, 28.21, 27.38, 26.36, 25.10, 23.54, 21.73, 19.52, 14.86];   // setengah lebar lambung (satuan dunia) per 1/24 panjang, dari haluan (0) ke buritan (1); dihitung dari siluet kapal baru
+  const hullHWAt = (y) => { const f = Math.min(1, Math.max(0, (y + 67) / 134)) * 24, i = Math.min(23, Math.floor(f)); return HULL_T[i] + (HULL_T[i + 1] - HULL_T[i]) * (f - i); };
+  const sailPlan = (tOpen, dur) => {
+    if (!isFinite(dur) || dur <= 0) return null;
+    const t0 = tOpen + SAIL_LEAD, t1 = dur - SHIP_CLOSE_LEAD - SAIL_DOCKED;
+    const avail = (t1 - t0) - (SAIL_TA + SAIL_TD) / 2;
+    if (avail <= 0) return null;
+    let V = SAIL_V;
+    if (V * avail < SAIL_MIN_D) V = Math.min(SAIL_VMAX, SAIL_MIN_D / avail);      // lagu pendek: berlayar lebih laju supaya dermaga A dan B tetap tidak bertumpuk
+    const D = V * avail;
+    return D >= SAIL_MIN_D - .5 ? { t0, t1, D, V } : null;
+  };
+  const sm3 = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
+  const sm3i = (u) => u * u * u - u * u * u * u / 2;          // integral dari sm3
+  function sailAt(t, pl) {                                    // { s: jarak ke utara, v: laju } pada waktu lagu t
+    const { t0, t1, D, V } = pl;
+    if (t <= t0) return { s: 0, v: 0 };
+    if (t >= t1) return { s: D, v: 0 };
+    const ta = t0 + SAIL_TA, td = t1 - SAIL_TD, sAcc = V * SAIL_TA / 2;
+    if (t < ta) { const u = (t - t0) / SAIL_TA; return { s: V * SAIL_TA * sm3i(u), v: V * sm3(u) }; }
+    if (t < td) return { s: sAcc + V * (t - ta), v: V };
+    const u = (t - td) / SAIL_TD;
+    return { s: sAcc + V * (td - ta) + V * SAIL_TD * (u - sm3i(u)), v: V * (1 - sm3(u)) };
+  }
+  // jam kapal: halus walau audio.currentTime melompat-lompat kecil (Firefox membulatkan), dan langsung ikut saat seek
+  let sailT = 0;
+  const sailClock = (dt) => {
+    const ct = audio.currentTime || 0;
+    if (audio.paused || Math.abs(ct - sailT) > .35) sailT = ct;
+    else { sailT += dt * (audio.playbackRate || 1); sailT += (ct - sailT) * Math.min(1, dt * 2); }
+    return sailT;
+  };
+  let lastS = -1;
+  const dockA = [...document.querySelectorAll('.dock-a')], dockB = [...document.querySelectorAll('.dock-b')];
+  function sailTick(now, dt) {
+    const pl = ship.plan;
+    if (!pl) return;
+    const t = sailClock(dt), a = sailAt(t, pl);
+    const tgt = audio.paused ? 0 : a.v / pl.V;
+    ship.spd += (tgt - ship.spd) * Math.min(1, dt * 4);
+    if (Math.abs(ship.spd - tgt) < .002) ship.spd = tgt;
+    if (a.s !== lastS) { lastS = a.s; ship.s = a.s; sailDirty = true; }
+    ship._t = t;
+    // kamera otomatis: zoom jauh saat bersandar (pelabuhan kelihatan), zoom dekat saat berlayar, zoom jauh lagi menjelang merapat
+    const want = t < pl.t0 + .5 ? 0 : (t < pl.t1 - SAIL_TD - 8 ? 1 : 2);
+    if (ship.open && want !== ship.camPhase) {      // hanya saat dunia benar-benar terbuka: tidak di tengah animasi membuka / menutup (kamera lobby diatur lingkaran)
+      ship.camPhase = want; camGlide(want === 1 ? HOME_Z : HARBOR_Z, off.x, off.y, want === 1 ? 5000 : 9000, 0); }
+  }
+  function sailApply() {
+    const pl = ship.plan;
+    sailDirty = false;
+    if (!pl) { for (const d of dockA.concat(dockB)) d.classList.remove('on'); return; }
+    const u = camRect.u, s = ship.s, t = ship._t || 0;
+    // pusat gambar dermaga relatif ke pusat kapal (satuan): A tetap di tempat kapal berangkat, B di tempat kapal akan berhenti (D di utara)
+    const ax = DK.ox, ay = DK.oy + s, bx = DK.ox, by = DK.oy - pl.D + s;
+    const view = Math.hypot(camRect.w, camRect.h) / (2 * u * cam.z) + 240;       // 240 = jari-jari gambar dermaga
+    const vA = Math.hypot(ax, ay) < view, vB = Math.hypot(bx, by) < view;
+    for (const d of dockA) { d.classList.toggle('on', vA); if (vA) d.style.transform = 'translate3d(' + (ax * u).toFixed(2) + 'px,' + (ay * u).toFixed(2) + 'px,0)'; }
+    for (const d of dockB) { d.classList.toggle('on', vB); if (vB) d.style.transform = 'translate3d(' + (bx * u).toFixed(2) + 'px,' + (by * u).toFixed(2) + 'px,0)'; }
+  }
   function camTick(now) {
     requestAnimationFrame(camTick);
     seaSkip = seaBusy();                                             // GPU masih mengerjakan frame laut sebelumnya: frame ini kamera dan laut sama-sama ditahan
@@ -2908,7 +2985,8 @@
     else if (camLive) {
       if (!active && ship.open && now - camActiveAt > 600 && Math.abs(Math.log(cam.z / camZ0)) > 0.22) { setLive(false); camReliveAt = now + 110; }
     } else if (!camReliveAt || now >= camReliveAt) { camReliveAt = 0; setLive(true); }
-    if (camDirty && !seaSkip) { camDirty = false; camApply(); }
+    if (ship.vis && ship.plan) sailTick(now, dt);
+    if ((camDirty || sailDirty) && !seaSkip) { const cd = camDirty; camDirty = false; if (cd) camApply(); if (ship.plan) sailApply(); }
   }
   requestAnimationFrame(camTick);                                    // didaftarkan sebelum loop laut, jadi selalu jalan lebih dulu di tiap frame
   const bCenter = () => { const r = bdrop.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
@@ -2935,7 +3013,8 @@
     if (rm()) { cam.z = tgt.z; cam.x = tgt.x; cam.y = tgt.y; camV.z = camV.x = camV.y = 0; camBusy = false; camDirty = true; return; }
     camT = ms > 300 ? .2 : .15; camBusy = true;
   }
-  const camStep = (f) => camZoomSmooth(tgt.z * f, off.x, off.y, .16);   // tombol + / -: zoom ke pusat dek
+  const camStep = (f) => camZoomSmooth(tgt.z * f, off.x, off.y, .2);   // tombol + / -: pegas (kecepatan menyambung walau dipencet berkali-kali cepat, tidak mulai ulang dari nol)
+  const HARBOR_Z = .5;                                              // zoom saat kapal bersandar: pelabuhan terlihat utuh (zoom awal sebelum berangkat dan menjelang merapat)
   const HOME_Z = 1.4;                                                // zoom awal / tombol fokus = 1 langkah zoom-in (zoom 1 terasa kekecilan)
   function camGlide(z, x, y, d, delay) {
     if (rm()) { camTo(z, x, y); return; }
@@ -2961,7 +3040,7 @@
     e.preventDefault();
     let d = e.deltaY; if (e.deltaMode === 1) d *= 16; else if (e.deltaMode === 2) d *= 100;
     d = Math.max(-240, Math.min(240, d));                            // satu hentakan roda tidak boleh melompat jauh
-    camZoomSmooth(tgt.z * Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0018)), off.x, off.y, e.ctrlKey ? .08 : .12);   // zoom selalu ke pusat dek
+    camZoomSmooth(tgt.z * Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0018)), off.x, off.y, e.ctrlKey ? .14 : .24);   // zoom selalu ke pusat dek; pegas lebih lembut = zoom meluncur halus
   }, { passive: false });
   const pinchState = () => {
     const [p, q] = [...camPtr.values()];
@@ -3019,9 +3098,9 @@
 
   const HULLFN = `float hullHW(float s){
   s = clamp(s, 0., 1.);
-  return s < 0.0417 ? 0.00 + (5.36 - 0.00) * (s * 24. - 0.) : (s < 0.0833 ? 5.36 + (9.76 - 5.36) * (s * 24. - 1.) : (s < 0.1250 ? 9.76 + (13.50 - 9.76) * (s * 24. - 2.) : (s < 0.1667 ? 13.50 + (16.69 - 13.50) * (s * 24. - 3.) : (s < 0.2083 ? 16.69 + (19.43 - 16.69) * (s * 24. - 4.) : (s < 0.2500 ? 19.43 + (21.77 - 19.43) * (s * 24. - 5.) : (s < 0.2917 ? 21.77 + (23.74 - 21.77) * (s * 24. - 6.) : (s < 0.3333 ? 23.74 + (25.37 - 23.74) * (s * 24. - 7.) : (s < 0.3750 ? 25.37 + (26.69 - 25.37) * (s * 24. - 8.) : (s < 0.4167 ? 26.69 + (27.70 - 26.69) * (s * 24. - 9.) : (s < 0.4583 ? 27.70 + (28.41 - 27.70) * (s * 24. - 10.) : (s < 0.5000 ? 28.41 + (28.84 - 28.41) * (s * 24. - 11.) : (s < 0.5417 ? 28.84 + (29.00 - 28.84) * (s * 24. - 12.) : (s < 0.5833 ? 29.00 + (28.93 - 29.00) * (s * 24. - 13.) : (s < 0.6250 ? 28.93 + (28.68 - 28.93) * (s * 24. - 14.) : (s < 0.6667 ? 28.68 + (28.22 - 28.68) * (s * 24. - 15.) : (s < 0.7083 ? 28.22 + (27.53 - 28.22) * (s * 24. - 16.) : (s < 0.7500 ? 27.53 + (26.55 - 27.53) * (s * 24. - 17.) : (s < 0.7917 ? 26.55 + (25.22 - 26.55) * (s * 24. - 18.) : (s < 0.8333 ? 25.22 + (23.45 - 25.22) * (s * 24. - 19.) : (s < 0.8750 ? 23.45 + (21.05 - 23.45) * (s * 24. - 20.) : (s < 0.9167 ? 21.05 + (17.70 - 21.05) * (s * 24. - 21.) : (s < 0.9583 ? 17.70 + (12.57 - 17.70) * (s * 24. - 22.) : (12.57 + (0.00 - 12.57) * (s * 24. - 23.))))))))))))))))))))))));
+  return (s < 0.0417 ? 0.00 + (5.41 - 0.00) * (s * 24. - 0.) : (s < 0.0833 ? 5.41 + (10.19 - 5.41) * (s * 24. - 1.) : (s < 0.1250 ? 10.19 + (14.04 - 10.19) * (s * 24. - 2.) : (s < 0.1667 ? 14.04 + (17.21 - 14.04) * (s * 24. - 3.) : (s < 0.2083 ? 17.21 + (19.85 - 17.21) * (s * 24. - 4.) : (s < 0.2500 ? 19.85 + (22.04 - 19.85) * (s * 24. - 5.) : (s < 0.2917 ? 22.04 + (23.91 - 22.04) * (s * 24. - 6.) : (s < 0.3333 ? 23.91 + (25.43 - 23.91) * (s * 24. - 7.) : (s < 0.3750 ? 25.43 + (26.68 - 25.43) * (s * 24. - 8.) : (s < 0.4167 ? 26.68 + (27.65 - 26.68) * (s * 24. - 9.) : (s < 0.4583 ? 27.65 + (28.48 - 27.65) * (s * 24. - 10.) : (s < 0.5000 ? 28.48 + (28.94 - 28.48) * (s * 24. - 11.) : (s < 0.5417 ? 28.94 + (29.18 - 28.94) * (s * 24. - 12.) : (s < 0.5833 ? 29.18 + (29.24 - 29.18) * (s * 24. - 13.) : (s < 0.6250 ? 29.24 + (29.10 - 29.24) * (s * 24. - 14.) : (s < 0.6667 ? 29.10 + (28.83 - 29.10) * (s * 24. - 15.) : (s < 0.7083 ? 28.83 + (28.21 - 28.83) * (s * 24. - 16.) : (s < 0.7500 ? 28.21 + (27.38 - 28.21) * (s * 24. - 17.) : (s < 0.7917 ? 27.38 + (26.36 - 27.38) * (s * 24. - 18.) : (s < 0.8333 ? 26.36 + (25.10 - 26.36) * (s * 24. - 19.) : (s < 0.8750 ? 25.10 + (23.54 - 25.10) * (s * 24. - 20.) : (s < 0.9167 ? 23.54 + (21.73 - 23.54) * (s * 24. - 21.) : (s < 0.9583 ? 21.73 + (19.52 - 21.73) * (s * 24. - 22.) : (19.52 + (14.86 - 19.52) * (s * 24. - 23.)))))))))))))))))))))))));
 }`;
-  /* ---------- laut: air procedural di GPU, bergaya peta kapal (teal marmer, urat buih tipis, buih berlapis di lambung). Semuanya bergerak terus: urat air menggeliat, riak menyapu ke buritan, buih mengalir di sisi kapal. Tidak ada gambar yang diulang. ---------- */
+  /* ---------- laut: air procedural di GPU, bergaya peta kapal (teal marmer polos, buih berlapis di lambung). Riak menyapu ke buritan, buih mengalir di sisi kapal. Tidak ada gambar yang diulang. ---------- */
   /* ---------- gerbang kapal ----------
      Lobby polos (latar lama + jam + kursi) adalah keadaan awal. Kapal, laut, layar, dan camar tersembunyi di balik lingkaran berjari-jari 0
      di gir tengah jam. TIAP LAGU: begitu lagu yang diputar mencapai SHIP_UNLOCK_S detik, lingkaran membesar ke segala arah (clip-path) sampai
@@ -3033,7 +3112,7 @@
     const ease = (x) => (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);      // pelan di gir, melaju, lalu mengendap
     let p = 0, target = 0, raf = 0, lastT = 0, Rm = 0, VW = 0, VH = 0;                 // VW / VH: ukuran layar dicache sekali per animasi (membaca clientWidth tiap frame memaksa layout ulang)
     // gambar kapal 1550x4000 baru di-decode saat pertama tampil = macet di awal lingkaran. Di-decode lebih dulu saat idle, dan pembukaan menunggu decode selesai.
-    const shipImgs = [...document.querySelectorAll('.ship')];
+    const shipImgs = [...document.querySelectorAll('.ship, .dock')];
     let imgReady = false, imgWait = null;
     const predecode = () => {
       if (imgReady) return Promise.resolve();
@@ -3099,12 +3178,13 @@
     }
     function settle() {
       raf = 0; lastT = 0;
+      camAnim = null; camBusy = false; camFling = null;                                   // zoom otomatis / geser yang masih jalan dihentikan: lobby polos selalu kembali ke ukuran penuh
       if (closeFrom && p < 1) { cam.z = 1; cam.x = off.x; cam.y = off.y; tgt.z = 1; tgt.x = off.x; tgt.y = off.y; }   // menutup selesai: tepat di dek, zoom 1
       closeFrom = null;
       clearClips();
       ship.mix = p >= 1 ? 1 : 0; camDirty = true;
-      if (p >= 1) { body.classList.remove('ship-locked', 'ship-opening'); body.classList.add('clock-gone'); clearTimeout(offT); offT = setTimeout(() => { if (body.classList.contains('clock-gone')) clockOff = true; }, 3000); ship.open = true; ship.vis = true; camGlide(HOME_Z, off.x, off.y, 1100, 450); clogFit(); chatWake(); clogBottom(); }   // lingkaran selesai membuka di zoom 1, lalu otomatis zoom-in 1 langkah
-      else { body.classList.add('ship-locked'); body.classList.remove('ship-opening'); ship.open = false; ship.vis = false; }
+      if (p >= 1) { body.classList.remove('ship-locked', 'ship-opening'); body.classList.add('clock-gone'); clearTimeout(offT); offT = setTimeout(() => { if (body.classList.contains('clock-gone')) clockOff = true; }, 3000); ship.open = true; ship.vis = true; ship.camPhase = 0; camGlide(ship.plan ? HARBOR_Z : HOME_Z, off.x, off.y, 1100, 450); clogFit(); chatWake(); clogBottom(); }   // lingkaran selesai membuka di zoom 1, lalu otomatis zoom-in 1 langkah
+      else { body.classList.add('ship-locked'); body.classList.remove('ship-opening'); ship.open = false; ship.vis = false; ship.plan = null; ship.s = 0; ship.spd = 0; sailApply(); }
     }
     function tick(now) {
       const dt = lastT ? Math.min(0.1, (now - lastT) / 1000) : 1 / 60; lastT = now;
@@ -3146,7 +3226,10 @@
       const rem = isFinite(d) && d > 0 ? d - t : Infinity;                                // durasi belum diketahui: anggap masih panjang
       if (target === 0) {
         // buka: lagu sedang berbunyi, sudah lewat batas, dan masih ada waktu cukup sebelum ditutup lagi (lagu pendek tidak membuka kapal)
-        if (have && !audio.paused && t >= SHIP_UNLOCK_S && rem > SHIP_CLOSE_LEAD + 4) go(true);
+        if (have && !audio.paused && t >= SHIP_UNLOCK_S && rem > SHIP_CLOSE_LEAD + 4) {
+          const pl = sailPlan(t, d);                                                    // pelayaran dihitung dari sisa lagu; terlalu pendek = kapal tidak dibuka
+          if (pl) { ship.plan = pl; ship.s = 0; ship.spd = 0; ship.camPhase = 0; lastS = -1; sailT = t; sailDirty = true; go(true); }
+        }
       } else if (!have || t < SHIP_UNLOCK_S - 3 || rem <= SHIP_CLOSE_LEAD) {
         go(false);                                                                        // lagu mau habis / diganti / diulang dari awal / dimundurkan
       }
@@ -3168,30 +3251,14 @@ precision highp float;
 #else
 precision mediump float;
 #endif
-uniform vec2 uRes, uCam; uniform float uTime, uZoom, uU, uDark, uScale;
+uniform vec2 uRes, uCam; uniform float uTime, uZoom, uU, uDark, uScale, uPos, uSpd;   // uPos = posisi kapal di dunia (y, + ke selatan; kapal berlayar ke utara jadi negatif), uSpd = laju kapal 0..1
 
 uniform sampler2D uN;                                           // tekstur derau 256x256 (dibuat sekali di CPU): 1 pembacaan menggantikan 4 hash + interpolasi
 float vnoise(vec2 p){
   vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return texture2D(uN, (mod(i, 256.) + f + .5) / 256.).r;
 }
-vec2 h22(vec2 p){ return texture2D(uN, (mod(p, 256.) + .5) / 256.).gb; }
 float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.03 + vec2(17.1, 9.2); a *= .5; } return s * 1.07; }
-
-// jarak ke dua titik terdekat: F2 - F1 kecil = garis retak antar sel. Titik sel mengorbit pelan, jadi urat airnya menggeliat.
-float vein(vec2 x, float t){
-  vec2 n = floor(x), f = fract(x);
-  float d1 = 8., d2 = 8.;
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    vec2 g = vec2(float(i), float(j));
-    vec2 o = h22(n + g);
-    o = .5 + .42 * sin(t + 6.2831 * o);
-    vec2 r = g + o - f;
-    float d = dot(r, r);
-    if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
-  }
-  return sqrt(d2) - sqrt(d1);
-}
 
 // tinggi permukaan: swell panjang yang merambat ke buritan + riak kecil (untuk kilau)
 float height(vec2 q, float t){
@@ -3212,12 +3279,12 @@ void main(){
   float t = uTime;
   float fp = 1. / (uZoom * uU * uScale);                         // lebar satu piksel kanvas dalam satuan dunia: makin zoom out makin besar. Detail yang lebih kecil dari ini diredam supaya tidak pecah / berkedip
 
-  // air mengalir ke buritan (kapal melaju ke atas)
+  // air mengalir ke buritan saat kapal melaju ke atas (pola air mengikuti posisi kapal di dunia, jadi diam saat kapal bersandar)
   {                                                              // di bawah dek: tertutup kapal (DOM), jadi lewati seluruh perhitungan air
     float sh0 = (p.y + 67.) / 134.;
     if (sh0 > .04 && sh0 < .96 && abs(p.x) < hullHW(sh0) - 3.) { gl_FragColor = vec4(mix(vec3(.62, .83, .81), vec3(.20, .42, .47), uDark), 1.); return; }
   }
-  vec2 pf = p - vec2(0., 9.) * t;
+  vec2 pf = p + vec2(0., uPos);
   vec2 q = pf;
 
   // warna dasar: teal kusam dengan bercak gelap / terang seperti marmer
@@ -3229,12 +3296,7 @@ void main(){
   // bercak gelap (marmer hitam) dan bintik halus dihapus: warna dasar rata teal-sedang, hanya sedikit lebih terang di daerah 'patch'. Lebih bersih dan 2 fbm lebih ringan per piksel.
   vec3 col = mix(mid, light, .18);
 
-  // urat air / corak laut dihapus: permukaan polos, hanya warna dasar + kilau ombak
-  vec2 w1 = vec2(fbm(q * .26), fbm(q * .26 + 4.7)) - .5;          // lekukan: garis urat tidak lurus, bercabang
-  float vw = max(.032, fp * 1.2 / 7.5);                            // urat tipis; tidak lebih tipis dari batas piksel (anti pecah saat zoom out)
-  float v1 = (1. - smoothstep(0., vw, vein((q + w1 * 4.2) / 7.5, t * .30))) * (.032 / vw);
-  float veins = clamp(v1 * .32, 0., 1.);                           // kekuatan merata (tanpa bercak daerah kuat/lemah)
-  col = mix(col, vcol, veins * .50);
+  // urat air dihapus: permukaan polos, hanya warna dasar + buih di sekitar kapal
 
   // (buih kecil / pita buih di laut lepas sengaja dihapus; buih di sekitar kapal tetap ada di bagian lambung di bawah)
 
@@ -3257,7 +3319,7 @@ void main(){
   float wob = sin(flow * .13) * .5 + sin(flow * .31 + 1.7) * .3;
   float sw = 1.8 + 4.6 * smoothstep(.02, .14, shc) * smoothstep(.55, .16, shc) + 2.2 * smoothstep(.55, 1., shc);
   float se = sw + wob * .9;
-  float side = smoothstep(se, se - 2.6, d) * (.55 + .45 * smoothstep(se, 0., d)) * smoothstep(0., .08, sh);   // tepi cukup tegas, bagian dalam lebih putih
+  float side = smoothstep(se, se - 2.6, d) * (.55 + .45 * smoothstep(se, 0., d)) * smoothstep(0., .08, sh) * (.16 + .84 * uSpd);   // tepi cukup tegas, bagian dalam lebih putih; kapal diam (bersandar) = hanya garis air tipis
 
   // jejak kapal (wake): satu lengkung kontinu. Lengan menyinggung lambung di bagian terlebar lalu melebar perlahan jadi V ~17 derajat (tanpa patahan, tanpa gumpalan terputus).
   // Intensitas hanya berubah lembut (frekuensi rendah) dan memudar mulus ke belakang; di tengah V ada air putih bekas baling-baling yang menipis searah aliran.
@@ -3268,20 +3330,19 @@ void main(){
   float dE = abs(p.x) - xa - (sin(flow * .11) * .6 + sin(flow * .29 + 1.) * .3) * (.4 + u * .01);   // goyangan tepi pelan dan halus
   float arm = 0., fill = 0.;
   // jejak hanya dihitung di dekat kapal / lengannya (di depan haluan, jauh ke samping, atau jauh di belakang nilainya nol): melewati 2 fbm + beberapa exp untuk sebagian besar piksel
-  if (sh > 0. && u < 152. && dE < max(3., 10. * wd)) {
+  if (uSpd > .01 && sh > 0. && u < 152. && dE < max(3., 10. * wd)) {
     float nzA = .5 + .3 * sin(flow * .03 + abs(p.x) * .05), nzC = .5 + .3 * sin(flow * .02 + p.x * .08);   // variasi murah tanpa fbm
     arm = exp(-dE * dE / (2. * wd * wd)) + .35 * exp(-dE * dE / (2. * wd * wd * 7.));         // inti + halo lembut
-    arm *= fade * (.82 + .36 * nzA) * smoothstep(.0, .1, sh);
+    arm *= fade * (.82 + .36 * nzA) * smoothstep(.0, .1, sh) * uSpd;
     float inV = smoothstep(3., -10., dE);                        // di dalam V (antara lambung dan lengan)
     float wash = inV * smoothstep(.55, .72, shc) * exp(-u / 48.) * smoothstep(170., 20., u) * (.6 + .5 * nzC);   // air putih bekas baling-baling: tebal di buritan, menipis mulus
-    fill = clamp(wash, 0., 1.);
+    fill = clamp(wash, 0., 1.) * uSpd;
   }
 
   float foam = clamp(side + arm * .5 + fill * .3, 0., 1.);
   foam = clamp(foam + smoothstep(1.8, 0., d) * .35, 0., 1.);     // tepi lambung hampir selalu putih
   col = mix(col, mix(vcol, fcol, .75), foam * .88);
 
-  col = mix(col, vcol, smoothstep(sw * 1.8 + 3., sw * .8, d) * (1. - foam) * veins * .30);   // riak halus di sekitar lambung
 
 
   gl_FragColor = vec4(col, 1.);
@@ -3295,7 +3356,7 @@ void main(){
     const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     const loc = gl.getAttribLocation(pr, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    const U = {}; for (const n of ['uRes', 'uCam', 'uTime', 'uZoom', 'uU', 'uDark', 'uScale', 'uN']) U[n] = gl.getUniformLocation(pr, n);
+    const U = {}; for (const n of ['uRes', 'uCam', 'uTime', 'uZoom', 'uU', 'uDark', 'uScale', 'uPos', 'uSpd', 'uN']) U[n] = gl.getUniformLocation(pr, n);
     {                                                               // tekstur derau acak (nilai tetap, jadi laut selalu sama)
       const N = 256, px = new Uint8Array(N * N * 4); let sd = 1337;
       for (let i = 0; i < px.length; i++) { sd = (sd * 1664525 + 1013904223) >>> 0; px[i] = sd >>> 24; }
@@ -3321,7 +3382,7 @@ void main(){
     }
 
     // resolusi laut TETAP dan sama di semua perangkat (PC, HP, tablet): tidak ada penurunan otomatis, tidak ada batas anggaran piksel, tidak ada lompat frame.
-    const SEA_DPR = matchMedia('(pointer: coarse)').matches ? 1.25 : 1.5;   // satu-satunya pengatur ketajaman: kerapatan piksel kanvas laut. HP (layar sentuh) 1.0: piksel ~30% lebih sedikit dari 1.5 (1.0 terlalu kotak saat zoom out); detail halus diredam di shader saat zoom out (lihat fp)
+    const SEA_DPR = 1.25;   // satu-satunya pengatur ketajaman: kerapatan piksel kanvas laut. HP (layar sentuh) 1.0: piksel ~30% lebih sedikit dari 1.5 (1.0 terlalu kotak saat zoom out); detail halus diredam di shader saat zoom out (lihat fp)
     let W = 0, H = 0, sc = 1, lite = 0.7;                              // lite < 1: resolusi laut diturunkan sementara selama lingkaran membuka / menutup (lebih ringan, hanya 2 detik)
     function apply() {
       const cw = Math.max(2, Math.round(W * sc * lite)), ch = Math.max(2, Math.round(H * sc * lite));
@@ -3353,7 +3414,7 @@ void main(){
       // laut digambar tiap frame (60 fps) walau kamera diam: 30 fps terlihat patah-patah. Antrean GPU tetap dijaga fence (seaBusy), jadi HP lemah menurunkan frame, bukan menumpuk antrean.
       // dunia sedang membuka / menutup: hanya gambar kotak yang membungkus lingkaran yang terlihat (awal animasi = area kecil)
       const cl = ship.clip;
-      const wantLite = cl ? 0.7 : (now - camMovedAt < 260 ? 0.6 : 1);     // membuka / menutup 0,7; zoom 0,6 (+ jeda singkat setelah berhenti, supaya tidak bolak-balik)
+      const wantLite = 0.7;   // TETAP: mengubah ukuran kanvas WebGL (realokasi GPU) tiap zoom mulai / berhenti membuat zoom tersendat   // laut sudah polos: dirender di resolusi rendah lalu diperbesar CSS, jauh lebih ringan di GPU     // membuka / menutup 0,7; zoom 0,6 (+ jeda singkat setelah berhenti, supaya tidak bolak-balik)
       if (lite !== wantLite) { lite = wantLite; apply(); }
       if (cl) {
         const k = cv.width / W, pad = 56, x0 = Math.max(0, Math.floor((cl.x - cl.r - pad) * k)), x1 = Math.min(cv.width, Math.ceil((cl.x + cl.r + pad) * k));
@@ -3364,6 +3425,7 @@ void main(){
       gl.uniform2f(U.uRes, W, H); gl.uniform2f(U.uCam, cam.x, cam.y);
       gl.uniform1f(U.uTime, vt); gl.uniform1f(U.uZoom, cam.z);
       gl.uniform1f(U.uU, Math.min(W, H) / 100); gl.uniform1f(U.uDark, dark); gl.uniform1f(U.uScale, sc * lite);
+      gl.uniform1f(U.uPos, -ship.s); gl.uniform1f(U.uSpd, ship.spd);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (gl.__fence) gl.__fence();
       requestAnimationFrame(frame);
