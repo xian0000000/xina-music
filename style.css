@@ -1143,7 +1143,7 @@ body .shipclip.reveal-on .shipin { inset: auto; left: 0; top: 0; width: var(--vw
 /* ---------- wadah latar: layar penuh, DI BELAKANG lobby (di atas .bg, di bawah .app) ---------- */
 .backdrop { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; container-type: size; }
 /* 3.49 dtk x 2 = 6.98 dtk = periode swell di shader laut (sin(.9 t)): kapal naik-turun searah ombak yang lewat */
-.world { position: absolute; inset: 0; }   /* ayunan kapal (bob) dimatikan: kapal diam, hemat GPU */
+.world { position: absolute; inset: 0; will-change: transform; }   /* layer GPU permanen: kapal + dermaga digambar sekali, zoom in / out hanya mengubah matriks (tanpa raster ulang) */   /* ayunan kapal (bob) dimatikan: kapal diam, hemat GPU */
 @keyframes bob { from { translate: 0 -.35cqmin; rotate: -.22deg; } to { translate: 0 .35cqmin; rotate: .22deg; } }
 @media (prefers-reduced-motion: reduce) { .world { animation: none; } }
 
@@ -1165,7 +1165,7 @@ body:not(.ship-locked) .app { touch-action: none; }                             
 body.panning, body.panning .app { cursor: grabbing; }
 /* Selama kamera bergerak / lingkaran membuka, lobby dan dunia kapal dijadikan layer GPU sendiri: zoom dan geser cuma mengubah matriks,
    tidak ada raster ulang tiap frame. Begitu kamera diam, kelas dilepas supaya browser menggambar ulang sekali dengan tajam di ukuran akhir. */
-body.cam-live .stage, body.cam-live .world { will-change: transform; }
+body.cam-live .stage { will-change: transform; }
 body.cam-live .stage { backface-visibility: hidden; }
 
 /* ---------- kontrol zoom ---------- */

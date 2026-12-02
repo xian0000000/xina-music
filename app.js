@@ -2944,7 +2944,7 @@
     const u = camRect.u, s = ship.s, t = ship._t || 0;
     // pusat gambar dermaga relatif ke pusat kapal (satuan): A tetap di tempat kapal berangkat, B di tempat kapal akan berhenti (D di utara)
     const ax = DK.ox, ay = DK.oy + s, bx = DK.ox, by = DK.oy - pl.D + s;
-    const view = Math.hypot(camRect.w, camRect.h) / (2 * u * cam.z) + 240;       // 240 = jari-jari gambar dermaga
+    const view = Math.hypot(camRect.w, camRect.h) / (2 * u * CAM_MIN) + 240;   // pakai zoom terjauh, bukan zoom sekarang: zoom in / out tidak menampakkan atau menyembunyikan dermaga, jadi tidak ada raster ulang       // 240 = jari-jari gambar dermaga
     const vA = Math.hypot(ax, ay) < view, vB = Math.hypot(bx, by) < view;
     for (const d of dockA) { d.classList.toggle('on', vA); if (vA) d.style.transform = 'translate3d(' + (ax * u).toFixed(2) + 'px,' + (ay * u).toFixed(2) + 'px,0)'; }
     for (const d of dockB) { d.classList.toggle('on', vB); if (vB) d.style.transform = 'translate3d(' + (bx * u).toFixed(2) + 'px,' + (by * u).toFixed(2) + 'px,0)'; }
@@ -3241,7 +3241,7 @@
     const host = $('#sea');
     if (!host) return;
     const cv = document.createElement('canvas');
-    const glOpt = { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'low-power' };
+    const glOpt = { antialias: false, alpha: true, depth: false, stencil: false, powerPreference: 'low-power' };
     const gl = cv.getContext('webgl2', glOpt) || cv.getContext('webgl', glOpt);   // webgl2 dipakai untuk fence (pembatas antrean GPU); shader tetap GLSL ES 1.0
     if (!gl) return;                                                // tanpa WebGL: tetap pakai gradasi teal dari CSS
     const VS = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
@@ -3279,10 +3279,12 @@ void main(){
   float t = uTime;
   float fp = 1. / (uZoom * uU * uScale);                         // lebar satu piksel kanvas dalam satuan dunia: makin zoom out makin besar. Detail yang lebih kecil dari ini diredam supaya tidak pecah / berkedip
 
+  if (abs(p.x) > 80. || p.y < -85. || p.y > 185.) { gl_FragColor = vec4(0.); return; }   // laut diam (gradasi CSS): shader hanya menggambar buih di sekitar kapal dan jejaknya
+
   // air mengalir ke buritan saat kapal melaju ke atas (pola air mengikuti posisi kapal di dunia, jadi diam saat kapal bersandar)
   {                                                              // di bawah dek: tertutup kapal (DOM), jadi lewati seluruh perhitungan air
     float sh0 = (p.y + 67.) / 134.;
-    if (sh0 > .04 && sh0 < .96 && abs(p.x) < hullHW(sh0) - 3.) { gl_FragColor = vec4(mix(vec3(.62, .83, .81), vec3(.20, .42, .47), uDark), 1.); return; }
+    if (sh0 > .04 && sh0 < .96 && abs(p.x) < hullHW(sh0) - 3.) { gl_FragColor = vec4(0.); return; }
   }
   vec2 pf = p + vec2(0., uPos);
   vec2 q = pf;
@@ -3341,11 +3343,8 @@ void main(){
 
   float foam = clamp(side + arm * .5 + fill * .3, 0., 1.);
   foam = clamp(foam + smoothstep(1.8, 0., d) * .35, 0., 1.);     // tepi lambung hampir selalu putih
-  col = mix(col, mix(vcol, fcol, .75), foam * .88);
-
-
-
-  gl_FragColor = vec4(col, 1.);
+  float fa = foam * .88, sa = .14 * smoothstep(5., 0., d);
+  gl_FragColor = vec4(mix(vcol, fcol, .75) * fa, fa + (1. - fa) * sa);   // premultiplied: buih putih + bayangan gelap tipis di bawah kapal
 }`.replace('HULLFN', HULLFN);
     const mk = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) console.warn(gl.getShaderInfoLog(sh)); return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null; };
     const vs = mk(gl.VERTEX_SHADER, VS), fs = mk(gl.FRAGMENT_SHADER, FS.replace('for (int i = 0; i < 3; i++) { s += a * vnoise(p);', 'for (int i = 0; i < 2; i++) { s += a * vnoise(p);').replace('return s * 1.07;', 'return s * 1.25;'));   // fbm 2 oktaf di semua perangkat
@@ -3416,12 +3415,15 @@ void main(){
       const cl = ship.clip;
       const wantLite = 0.7;   // TETAP: mengubah ukuran kanvas WebGL (realokasi GPU) tiap zoom mulai / berhenti membuat zoom tersendat   // laut sudah polos: dirender di resolusi rendah lalu diperbesar CSS, jauh lebih ringan di GPU     // membuka / menutup 0,7; zoom 0,6 (+ jeda singkat setelah berhenti, supaya tidak bolak-balik)
       if (lite !== wantLite) { lite = wantLite; apply(); }
-      if (cl) {
-        const k = cv.width / W, pad = 56, x0 = Math.max(0, Math.floor((cl.x - cl.r - pad) * k)), x1 = Math.min(cv.width, Math.ceil((cl.x + cl.r + pad) * k));
-        const y0 = Math.max(0, Math.floor(cv.height - (cl.y + cl.r + pad) * k)), y1 = Math.min(cv.height, Math.ceil(cv.height - (cl.y - cl.r - pad) * k));
-        if (!scOn) { gl.enable(gl.SCISSOR_TEST); scOn = true; }
-        gl.scissor(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
-      } else if (scOn) { gl.disable(gl.SCISSOR_TEST); scOn = false; }
+      {                                                              // hanya area kapal + jejaknya yang dihitung GPU (bukan seluruh layar)
+        const k = cv.width / W, zu = cam.z * Math.min(W, H) / 100, cx = W / 2 + cam.x, cy = H / 2 + cam.y;
+        let L = cx - 80 * zu, R = cx + 80 * zu, T = cy - 85 * zu, B = cy + 185 * zu;
+        if (cl) { const pad = 56; L = Math.max(L, cl.x - cl.r - pad); R = Math.min(R, cl.x + cl.r + pad); T = Math.max(T, cl.y - cl.r - pad); B = Math.min(B, cl.y + cl.r + pad); }
+        const x0 = Math.max(0, Math.floor(L * k)), x1 = Math.min(cv.width, Math.ceil(R * k)), y0 = Math.max(0, Math.floor(cv.height - B * k)), y1 = Math.min(cv.height, Math.ceil(cv.height - T * k));
+        if (x1 <= x0 || y1 <= y0) { requestAnimationFrame(frame); return; }    // kapal di luar layar: tidak ada yang digambar
+        gl.enable(gl.SCISSOR_TEST); scOn = true;
+        gl.scissor(x0, y0, x1 - x0, y1 - y0);
+      }
       gl.uniform2f(U.uRes, W, H); gl.uniform2f(U.uCam, cam.x, cam.y);
       gl.uniform1f(U.uTime, vt); gl.uniform1f(U.uZoom, cam.z);
       gl.uniform1f(U.uU, Math.min(W, H) / 100); gl.uniform1f(U.uDark, dark); gl.uniform1f(U.uScale, sc * lite);
